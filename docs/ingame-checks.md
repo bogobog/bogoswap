@@ -10,6 +10,16 @@ Tick each one off once it's confirmed, and note anything that turned out differe
 - [ ] What `/exchange` does with a two-hander while the offhand is filled (BogoSwap avoids it by unequipping first).
 - [ ] `${Plugin[mq2exchange].IsLoaded}` is TRUE when loaded and FALSE/NULL when not.
 
+## Bandolier sets
+- [ ] `${Me.Bandolier[1].Name}` gives the first set's name, and an index past the last set gives NULL/empty, so the list stops there.
+- [ ] `${Me.Bandolier[n].Active}` is TRUE for the set last activated and FALSE for the others.
+- [ ] Find out whether `Active` goes FALSE after you swap one of the set's items by hand. If it stays TRUE, BogoSwap won't put the set back (it would need to compare the set's items with what's worn).
+- [ ] Find out whether two sets can both report `Active` (e.g. two sets holding the same items).
+- [ ] `/bandolier activate Burn` switches to the set, including items on the equipment key ring.
+- [ ] `/bandolier activate Two Words` works for a set name with spaces (BogoSwap sends the name without quotes).
+- [ ] Activating a set works with all bags closed, and with a set item in the bank (find out what happens).
+- [ ] The Swap Method dropdown switches between the item rows and the set rows, and the set pickers list your sets when opened.
+
 ## Detecting the effect
 - [ ] `${Me.Buff[name]}` matches the exact name. Find out whether it also matches partial names (e.g. "Spirit" matching "Spirit of Wolf").
 - [ ] `${Me.Song[name]}` finds short-duration effects in the song window.

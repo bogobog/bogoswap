@@ -46,6 +46,21 @@ function M.swords(m, extra)
     m.world.bags = { 'Fine Steel Sword', 'Rusty Sword' }
 end
 
+-- Bandolier mode: switch between two sets on Spirit of Wolf. 'Melee' starts active.
+function M.bandolier(m, extra)
+    M.items(m)
+    local values = {
+        TriggerEffectName = 'Spirit of Wolf',
+        SwapMethod = 'bandolier',
+        MatchBandolierSet = 'Burn',
+        NoMatchBandolierSet = 'Melee',
+    }
+    for k, v in pairs(extra or {}) do values[k] = v end
+    M.writeConfig(m, values)
+    m.world.bandolier = { 'Melee', 'Burn', 'Ranged' }
+    m.world.activeSet = 'Melee'
+end
+
 function M.count(s, sub)
     local n, i = 0, 1
     while true do

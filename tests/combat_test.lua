@@ -102,7 +102,7 @@ test('set OnlyInCombat takes on/off words and rejects others', function(m, t)
     m.command('/bogoswap set OnlyInCombat')
     t.eq(setup.readConfig(m).OnlyInCombat, false, 'blank is rejected, not cleared')
     m.command('/bogoswap set Colour red')
-    t.contains(m.output(), 'NoMatchItemName, OnlyInCombat')
+    t.contains(m.output(), 'NoMatchBandolierSet, OnlyInCombat')
 end)
 
 test('show, help and the TLO report OnlyInCombat', function(m, t)

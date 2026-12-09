@@ -4,7 +4,26 @@ local log = require('bogoswap.core.log')
 
 local M = {}
 
-M.KEYS = { 'TriggerEffectName', 'SwapEquipmentSlot', 'MatchItemName', 'NoMatchItemName' }
+-- Every text setting, in the order /bogoswap show and the panel list them.
+M.KEYS = {
+    'TriggerEffectName', 'SwapMethod', 'SwapEquipmentSlot', 'MatchItemName', 'NoMatchItemName',
+    'MatchBandolierSet', 'NoMatchBandolierSet',
+}
+
+-- SwapMethod values: exchange swaps one item with MQ2Exchange; bandolier activates a
+-- bandolier set (which also reaches items on the equipment key ring).
+M.METHODS = { 'exchange', 'bandolier' }
+M.METHOD_LABELS = { exchange = 'Direct Exchange', bandolier = 'Bandolier Sets' }
+local METHOD_ALIASES = {
+    exchange = 'exchange', direct = 'exchange', ['direct exchange'] = 'exchange',
+    bandolier = 'bandolier', ['bandolier set'] = 'bandolier', ['bandolier sets'] = 'bandolier',
+}
+
+-- The settings each method needs before BogoSwap can act.
+M.REQUIRED = {
+    exchange = { 'TriggerEffectName', 'SwapEquipmentSlot', 'MatchItemName', 'NoMatchItemName' },
+    bandolier = { 'TriggerEffectName', 'MatchBandolierSet', 'NoMatchBandolierSet' },
+}
 
 -- Optional on/off settings, shown in the panel's Options section. Not needed for isComplete.
 M.OPTIONS = { 'OnlyInCombat' }
@@ -22,9 +41,12 @@ for _, s in ipairs(M.SLOTS) do SLOT_SET[s] = true end
 -- Must match config/bogoswap/defaults.lua (a test checks this).
 M.BUILTIN_DEFAULTS = {
     TriggerEffectName = '',
+    SwapMethod = 'exchange',
     SwapEquipmentSlot = '',
     MatchItemName = '',
     NoMatchItemName = '',
+    MatchBandolierSet = '',
+    NoMatchBandolierSet = '',
     OnlyInCombat = false,
     TickMs = 250,
     SettleMs = 750,
@@ -117,6 +139,12 @@ local function clamp(cfg)
         end
         cfg.SwapEquipmentSlot = s or ''
     end
+    local method = M.normalizeMethod(cfg.SwapMethod)
+    if not method then
+        log.warn('SwapMethod "%s" in the config file is not exchange or bandolier; using exchange.',
+            cfg.SwapMethod)
+    end
+    cfg.SwapMethod = method or 'exchange'
 end
 
 -- Returns cfg, path.
@@ -187,10 +215,23 @@ function M.normalizeSlot(s)
     return nil
 end
 
--- Returns true, or false and the list of keys still blank.
+-- 'exchange' or 'bandolier' for any accepted spelling, or nil.
+function M.normalizeMethod(s)
+    if not s then return nil end
+    local l = tostring(s):lower():gsub('^%s+', ''):gsub('%s+$', ''):gsub('%s+', ' ')
+    return METHOD_ALIASES[l]
+end
+
+function M.method(cfg)
+    return M.normalizeMethod(cfg.SwapMethod) or 'exchange'
+end
+
+function M.isBandolier(cfg) return M.method(cfg) == 'bandolier' end
+
+-- Returns true, or false and the list of keys the current SwapMethod needs that are still blank.
 function M.isComplete(cfg)
     local missing = {}
-    for _, k in ipairs(M.KEYS) do
+    for _, k in ipairs(M.REQUIRED[M.method(cfg)]) do
         if cfg[k] == nil or cfg[k] == '' then missing[#missing + 1] = k end
     end
     return #missing == 0, missing

@@ -2,14 +2,16 @@
 
 BogoSwap swaps an item into one of your equipment slots depending on whether a buff is on you.
 For example: equip one weapon while *Spirit of Wolf* is up, and a different one when it fades.
+Instead of one item, it can switch between two of your bandolier sets (see [Swap methods](#swap-methods)).
+
 
 It runs inside MacroQuest, one copy per character.
 
 ## Requirements
 
 - MacroQuest with Lua.
-- The **MQ2Exchange** plugin, which ships with MacroQuest: `/plugin mq2exchange`.
-  BogoSwap warns you at startup and in its status if the plugin isn't loaded.
+- For the Direct Exchange method (the default): the **MQ2Exchange** plugin, which ships with MacroQuest: `/plugin mq2exchange`.
+  BogoSwap warns you at startup and in its status if the plugin isn't loaded. The Bandolier Sets method doesn't need it.
 
 ## Starting and stopping
 
@@ -30,9 +32,12 @@ BogoSwap starts with the full window unless you give `minimize` (the same as `mi
 | Setting | Label in the window | Meaning |
 |---|---|---|
 | `TriggerEffectName` | Trigger Effect | The buff to watch for. Both the buff window and the song window count. |
-| `SwapEquipmentSlot` | Equipment Slot | The equipment slot to swap into, such as `mainhand`, `offhand`, `ranged` or `charm` (`primary` and `secondary` also work). |
-| `MatchItemName` | Trigger Found Item | The item to equip while the effect is on you. |
-| `NoMatchItemName` | Trigger Missing Item | The item to equip while it isn't. |
+| `SwapMethod` | Swap Method | `exchange` (Direct Exchange, the default) or `bandolier` (Bandolier Sets). See [Swap methods](#swap-methods). |
+| `SwapEquipmentSlot` | Equipment Slot | Direct Exchange: the equipment slot to swap into, such as `mainhand`, `offhand`, `ranged` or `charm` (`primary` and `secondary` also work). |
+| `MatchItemName` | Trigger Found Item | Direct Exchange: the item to equip while the effect is on you. |
+| `NoMatchItemName` | Trigger Missing Item | Direct Exchange: the item to equip while it isn't. |
+| `MatchBandolierSet` | Trigger Found Set | Bandolier Sets: the bandolier set to activate while the effect is on you. |
+| `NoMatchBandolierSet` | Trigger Missing Set | Bandolier Sets: the bandolier set to activate while it isn't. |
 
 Commands, the config file, chat messages and `${BogoSwap}` use the setting names. The window uses the labels, and hovering over a label or field shows its setting name.
 
@@ -45,7 +50,23 @@ Setting names aren't case-sensitive in the command.
     /bogoswap set MatchItemName Fine Steel Sword
     /bogoswap set NoMatchItemName Rusty Sword
 
-`/bogoswap set <Setting>` with no value clears that setting. BogoSwap warns you if an item can't be worn in the chosen slot.
+`/bogoswap set <Setting>` with no value clears that setting (except `SwapMethod`, which always has a value). BogoSwap warns you if an item can't be worn in the chosen slot, or if a bandolier set name isn't one of your sets.
+
+### Swap methods
+
+MQ2Exchange can't reach items on your equipment key ring. To swap those, use bandolier sets.
+
+- **Direct Exchange** (`exchange`, the default) swaps one item into `SwapEquipmentSlot` with MQ2Exchange. It needs Equipment Slot, Trigger Found Item and Trigger Missing Item.
+- **Bandolier Sets** (`bandolier`) runs `/bandolier activate <set>` to switch to Trigger Found Set while the effect is on you and to Trigger Missing Set while it isn't. It needs only those two sets. Set them up in EverQuest's bandolier window first.
+
+The window shows the settings for the chosen method only. Settings for the other method are kept, so switching back restores them.
+
+    /bogoswap set SwapMethod bandolier          (also "Bandolier Sets"; exchange or "Direct Exchange" to go back)
+    /bogoswap set MatchBandolierSet Burn
+    /bogoswap set NoMatchBandolierSet Melee
+    /bogoswap sets                              lists your bandolier sets
+
+BogoSwap treats a set as in place when MacroQuest reports it active (`${Me.Bandolier[n].Active}`), and switches whenever the wanted set isn't active. The same guards apply as for Direct Exchange (casting, cursor, dead, `OnlyInCombat` and so on). The two-handed weapon handling below applies to Direct Exchange only, since a bandolier set swaps all of its slots itself.
 
 ### Options
 
@@ -69,7 +90,7 @@ That file also has timing settings you can edit:
 
 ## What it does
 
-While running, BogoSwap keeps the slot holding the right item. If anything else ends up in the slot (because a swap failed, or because you swapped by hand), it swaps back. **Pause BogoSwap if you want to change that slot yourself.**
+While running, BogoSwap keeps the slot holding the right item (or, with Bandolier Sets, the right set active). If anything else ends up in the slot (because a swap failed, or because you swapped by hand), it swaps back. **Pause BogoSwap if you want to change that slot yourself.**
 
 It does not swap:
 
@@ -77,7 +98,7 @@ It does not swap:
 - while you have something on your cursor,
 - while you're dead, stunned or feigning death,
 - while you're zoning or not in game,
-- when the item isn't in your bags (it tells you if the item is in the bank instead),
+- when the item isn't in your bags (it tells you if the item is in the bank instead), or the bandolier set doesn't exist,
 - when the item can't be worn in that slot,
 - outside combat, when `OnlyInCombat` is on.
 
@@ -85,7 +106,7 @@ After each swap it checks that the swap worked. If not, it tries again after `Re
 
 ### Two-handed weapons
 
-When the slot is `mainhand` and the item to equip is two-handed, BogoSwap first takes off whatever is in your offhand and remembers it. When a one-hander goes back into mainhand, it puts the remembered offhand item back. The remembered item is saved, so this still works after a restart. BogoSwap forgets it if something else is already in your offhand, or if the item is no longer in your inventory.
+This applies to Direct Exchange only. When the slot is `mainhand` and the item to equip is two-handed, BogoSwap first takes off whatever is in your offhand and remembers it. When a one-hander goes back into mainhand, it puts the remembered offhand item back. The remembered item is saved, so this still works after a restart. BogoSwap forgets it if something else is already in your offhand, or if the item is no longer in your inventory.
 
 Taking off the offhand item needs a free inventory slot. If you have none, BogoSwap waits and tells you why.
 
@@ -99,6 +120,7 @@ When the slot is `offhand` and a two-hander is in mainhand, BogoSwap can't swap,
 |---|---|
 | `set <Setting> <value>` | Change a setting (no value clears it). Options take `on` or `off`. |
 | `show` | Print settings, the current state and the config file path. |
+| `sets` | List your bandolier sets, marking the active one and the ones BogoSwap is set to use. |
 | `pause`, `resume`, `toggle` | Stop or start taking action. BogoSwap keeps watching while paused. |
 | `swapnow` | Check and swap once right now, even while paused, waiting to retry, or out of combat with `OnlyInCombat` on. |
 | `ui [on\|off\|min]` | `ui` alone shows or hides the window, and also restores it from minimized. `on` shows the full window, `off` hides everything, and `min` minimizes to the BS button. |
@@ -114,7 +136,9 @@ The window has:
 - a `_` (minimize) button and a Stop button at the right of the same row. Stop ends BogoSwap entirely, like `/bogoswap quit`,
 - a collapsible status section. Its header is the current status. Expanding it (the default) also shows the effect's state, what the slot holds, what BogoSwap wants there, your combat state (when `OnlyInCombat` is on), any remembered offhand item, and the last action. Collapsed, only the status line shows,
 - a collapsible **Options** section below the status, collapsed by default, with a checkbox for each option (currently `OnlyInCombat`),
-- the four settings, one per row, with the label on the left and the field filling the rest of the row. Trigger Found Item and Trigger Missing Item are item pickers:
+- the settings, one per row, with the label on the left and the field filling the rest of the row: Trigger Effect, then a Swap Method dropdown (Direct Exchange or Bandolier Sets), then the settings for that method only,
+- with Bandolier Sets, Trigger Found Set and Trigger Missing Set are dropdowns listing your bandolier sets, read each time you open one. "(none)" clears the setting, the active set is tagged "(active)", and a chosen set that no longer exists shows "(not found)". The status details show the active set and the wanted one,
+- with Direct Exchange, Equipment Slot is a dropdown and Trigger Found Item and Trigger Missing Item are item pickers:
   - Each lists the items in your bags, plus the item worn in the slot, that fit `SwapEquipmentSlot` and that your character can use.
   - Duplicates appear once, and two-handers are tagged "(2H)" when the slot is `mainhand`.
   - "(none)" at the top clears the setting.
@@ -147,12 +171,13 @@ For macros and other scripts. All members are read-only.
 |---|---|---|
 | `Version` | string | BogoSwap version |
 | `Paused` | bool | whether it's paused |
-| `State` | string | `paused`, `ok`, `blocked`, `missing`, `idle`, `exchange`, `unequip`, `clearstash` |
+| `State` | string | `paused`, `ok`, `blocked`, `missing`, `idle`, `exchange`, `unequip`, `clearstash`, `bandolier` |
 | `Status` | string | current status text |
-| `TriggerEffectName`, `SwapEquipmentSlot`, `MatchItemName`, `NoMatchItemName` | string | settings (`NULL` if blank) |
+| `TriggerEffectName`, `SwapMethod`, `SwapEquipmentSlot`, `MatchItemName`, `NoMatchItemName`, `MatchBandolierSet`, `NoMatchBandolierSet` | string | settings (`NULL` if blank) |
 | `OnlyInCombat` | bool | whether the `OnlyInCombat` option is on |
 | `EffectPresent` | bool | whether the effect is on you |
-| `WantedItem` | string | the item BogoSwap wants in the slot right now |
+| `WantedItem` | string | the item BogoSwap wants in the slot right now (Direct Exchange; `NULL` with Bandolier Sets) |
+| `WantedSet` | string | the bandolier set BogoSwap wants active right now (Bandolier Sets; `NULL` with Direct Exchange) |
 | `LastAction` | string | `#n` and the reason for the last action |
 
 `${BogoSwap}` itself returns `paused` or `running`.

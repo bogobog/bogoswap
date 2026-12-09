@@ -5,7 +5,7 @@ local game = require('bogoswap.core.game')
 
 local M = {}
 
-M.ACTIONS = { exchange = true, unequip = true, clearstash = true }
+M.ACTIONS = { exchange = true, unequip = true, clearstash = true, bandolier = true }
 
 local function q(s) return "'" .. tostring(s) .. "'" end
 
@@ -17,9 +17,30 @@ function M.isTwoHander(item)
     return item ~= nil and type(item.type) == 'string' and item.type:sub(1, 2) == '2H'
 end
 
+-- The item (exchange) or bandolier set (bandolier) wanted right now.
 function M.wantedName(cfg, s)
+    if config.isBandolier(cfg) then
+        if s.effectWindow then return cfg.MatchBandolierSet end
+        return cfg.NoMatchBandolierSet
+    end
     if s.effectWindow then return cfg.MatchItemName end
     return cfg.NoMatchItemName
+end
+
+-- The set in a bandolierSets() list with this name (case-insensitive), or nil.
+function M.findSet(sets, name)
+    for _, b in ipairs(sets or {}) do
+        if same(b.name, name) then return b end
+    end
+    return nil
+end
+
+-- The first active set in a bandolierSets() list, or nil.
+function M.activeSet(sets)
+    for _, b in ipairs(sets or {}) do
+        if b.active then return b end
+    end
+    return nil
 end
 
 -- Reads everything decide() needs, so decide() itself touches no game state.
@@ -36,9 +57,18 @@ function M.snapshot(cfg)
     end
     s.isBard = game.isBard()
     s.cursor = game.cursorItem()
+    s.effectWindow = game.effectWindow(cfg.TriggerEffectName)
+    if config.isBandolier(cfg) then
+        s.method = 'bandolier'
+        s.sets = game.bandolierSets()
+        s.wantName = M.wantedName(cfg, s)
+        s.wantSet = M.findSet(s.sets, s.wantName)
+        s.active = M.activeSet(s.sets)
+        return s
+    end
+    s.method = 'exchange'
     s.exchangeLoaded = game.exchangeLoaded()
     s.freeInventory = game.freeInventory()
-    s.effectWindow = game.effectWindow(cfg.TriggerEffectName)
     s.slotItem = game.slotItem(slot)
     s.mainhand = game.slotItem('mainhand')
     s.offhand = game.slotItem('offhand')
@@ -75,11 +105,11 @@ local function blocked(reason, level)
     return { kind = 'blocked', channel = 'guard', level = level, reason = reason }
 end
 
-local decide
+local decide, decideBandolier
 
 -- Returns a decision: { kind, reason, channel?, level?, item?, slot?, stash?, restore? }.
 -- kind is one of idle, paused, blocked, missing, ok (no action) or exchange,
--- unequip, clearstash (actions). force (from swapnow) overrides OnlyInCombat.
+-- unequip, clearstash, bandolier (actions). force (from swapnow) overrides OnlyInCombat.
 function M.decide(cfg, s, paused, force)
     local d = decide(cfg, s, paused, force)
     if force and M.ACTIONS[d.kind] and cfg.OnlyInCombat and s.inGame and not M.inCombat(s) then
@@ -95,17 +125,23 @@ decide = function(cfg, s, paused, force)
         return { kind = 'idle', channel = 'config',
             reason = 'Not configured yet: set ' .. table.concat(missing, ', ') }
     end
-    if same(cfg.MatchItemName, cfg.NoMatchItemName) then
+    local bandolier = config.isBandolier(cfg)
+    if bandolier and same(cfg.MatchBandolierSet, cfg.NoMatchBandolierSet) then
+        return { kind = 'idle', channel = 'config', level = 'warn',
+            reason = 'MatchBandolierSet and NoMatchBandolierSet are the same set; nothing to swap' }
+    end
+    if not bandolier and same(cfg.MatchItemName, cfg.NoMatchItemName) then
         return { kind = 'idle', channel = 'config', level = 'warn',
             reason = 'MatchItemName and NoMatchItemName are the same item; nothing to swap' }
     end
     if not s.inGame then return blocked('not in game') end
     if paused then
+        local want = bandolier and ('bandolier set ' .. q(s.wantName))
+            or (q(s.wantName) .. ' in ' .. cfg.SwapEquipmentSlot)
         return { kind = 'paused', channel = 'swap',
-            reason = string.format('paused; %s, would want %s in %s',
-                effectText(cfg, s), q(s.wantName), cfg.SwapEquipmentSlot) }
+            reason = string.format('paused; %s, would want %s', effectText(cfg, s), want) }
     end
-    if not s.exchangeLoaded then
+    if not bandolier and not s.exchangeLoaded then
         return { kind = 'idle', channel = 'guard', level = 'warn',
             reason = 'MQ2Exchange is not loaded, and BogoSwap needs it to swap. Load it with /plugin mq2exchange' }
     end
@@ -118,6 +154,7 @@ decide = function(cfg, s, paused, force)
     if cs == 'FEIGN' then return blocked('feigning death') end
     if s.casting and not s.isBard then return blocked('casting ' .. q(s.casting)) end
     if s.cursor then return blocked('item on cursor: ' .. q(s.cursor)) end
+    if bandolier then return decideBandolier(cfg, s) end
 
     local slot = cfg.SwapEquipmentSlot
     local cur = s.slotItem
@@ -169,9 +206,29 @@ decide = function(cfg, s, paused, force)
         '%s; %s holds %s, want %s', eff, slot, cur and q(cur.name) or 'nothing', q(want.name)) }
 end
 
+-- Bandolier mode, past the shared guards. A remembered offhand is left alone here:
+-- it's only restored by the exchange method.
+decideBandolier = function(cfg, s)
+    local eff = effectText(cfg, s)
+    local want = s.wantSet
+    if not want then
+        return { kind = 'missing', channel = 'swap', level = 'warn', reason = string.format(
+            '%s; want bandolier set %s but you have no set by that name', eff, q(s.wantName)) }
+    end
+    if want.active then
+        return { kind = 'ok', channel = 'swap',
+            reason = string.format('%s; bandolier set %s is active as wanted', eff, q(want.name)) }
+    end
+    return { kind = 'bandolier', set = want.name, reason = string.format(
+        '%s; active set is %s, want %s', eff, s.active and q(s.active.name) or 'none', q(want.name)) }
+end
+
 local function verified(p, s)
     if not s.inGame then return false end
-    if p.kind == 'exchange' then
+    if p.kind == 'bandolier' then
+        local b = M.findSet(s.sets, p.set)
+        return b ~= nil and b.active
+    elseif p.kind == 'exchange' then
         local cur = p.slot == 'offhand' and s.offhand or p.slot == 'mainhand' and s.mainhand or s.slotItem
         return cur ~= nil and same(cur.name, p.item)
     elseif p.kind == 'unequip' then
@@ -195,6 +252,10 @@ local function execute(state, d, now)
         log.debug('swap', n, 'command: %s', c)
         state.pending = { n = n, kind = 'exchange', item = d.item, slot = d.slot,
             restore = d.restore, time = now }
+    elseif d.kind == 'bandolier' then
+        local c = game.activateBandolier(d.set)
+        log.debug('swap', n, 'command: %s', c)
+        state.pending = { n = n, kind = 'bandolier', set = d.set, time = now }
     elseif d.kind == 'unequip' then
         cfg.State.StashedOffhandItem = d.stash
         config.save(cfg, state.cfgPath)
@@ -221,7 +282,9 @@ function M.tick(state, now, force)
     local p = state.pending
     if p then
         if verified(p, s) then
-            if p.kind == 'exchange' then
+            if p.kind == 'bandolier' then
+                log.debug('swap', p.n, 'verified: bandolier set %s is active', q(p.set))
+            elseif p.kind == 'exchange' then
                 log.debug('swap', p.n, 'verified: %s now holds %s', p.slot, q(p.item))
             else
                 log.debug('swap', p.n, 'verified: %s is now empty', p.slot)

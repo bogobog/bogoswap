@@ -30,9 +30,12 @@ end
 -- canonical names, and each field's tooltip names its canonical key.
 local LABELS = {
     TriggerEffectName = 'Trigger Effect',
+    SwapMethod = 'Swap Method',
     SwapEquipmentSlot = 'Equipment Slot',
     MatchItemName = 'Trigger Found Item',
     NoMatchItemName = 'Trigger Missing Item',
+    MatchBandolierSet = 'Trigger Found Set',
+    NoMatchBandolierSet = 'Trigger Missing Set',
 }
 M.LABELS = LABELS
 
@@ -41,6 +44,11 @@ local DESCRIPTIONS = {
     SwapEquipmentSlot = 'Equipment slot to swap items into.',
     MatchItemName = 'Item to equip while the trigger effect is on you. Lists items in your bags that fit the slot.',
     NoMatchItemName = 'Item to equip while the trigger effect is not on you. Lists items in your bags that fit the slot.',
+    SwapMethod = 'How to swap. Direct Exchange swaps one item with MQ2Exchange.\n'
+        .. 'Bandolier Sets switches bandolier sets, which also reaches items on your equipment key ring.\n'
+        .. 'Values: exchange, bandolier.',
+    MatchBandolierSet = 'Bandolier set to activate while the trigger effect is on you. Lists your bandolier sets.',
+    NoMatchBandolierSet = 'Bandolier set to activate while the trigger effect is not on you. Lists your bandolier sets.',
 }
 
 local TIPS = {}
@@ -56,8 +64,9 @@ local OPTION_TIPS = {
 }
 
 -- Replaces canonical setting names in text shown in the panel with their labels.
--- NoMatchItemName goes first because it contains MatchItemName.
-local LABEL_ORDER = { 'NoMatchItemName', 'MatchItemName', 'TriggerEffectName', 'SwapEquipmentSlot' }
+-- The No... names go first because they contain the others.
+local LABEL_ORDER = { 'NoMatchItemName', 'MatchItemName', 'NoMatchBandolierSet', 'MatchBandolierSet',
+    'TriggerEffectName', 'SwapEquipmentSlot', 'SwapMethod' }
 local function friendly(s)
     for _, key in ipairs(LABEL_ORDER) do
         s = s:gsub('%f[%w]' .. key .. '%f[%W]', LABELS[key])
@@ -155,6 +164,61 @@ local function drawPicker(state, key)
         ui.pickerOpen[key] = false
     end
     tip(TIPS[key])
+end
+
+local function scanSets(state, why)
+    local sets = game.bandolierSets()
+    state.ui.sets = sets
+    local n = log.nextAction()
+    log.debug('ui', n, 'read bandolier sets: %d found (%s)', #sets, why)
+end
+
+-- Why the configured set might not work, shown next to it in the picker. Uses the
+-- snapshot the swap loop took, so a closed picker reads nothing from the game.
+local function setMarker(state, key)
+    local name, s = state.cfg[key], state.snap
+    if name == '' or not (s and s.inGame and s.sets) then return '' end
+    if not swap.findSet(s.sets, name) then return ' (not found)' end
+    return ''
+end
+
+-- Set picker for MatchBandolierSet / NoMatchBandolierSet. The sets are read each time
+-- the dropdown opens, never while it's closed.
+local function drawSetPicker(state, key)
+    local ui = state.ui
+    local cur = state.cfg[key]
+    rowLabel(key)
+    if ImGui.BeginCombo('##pick_' .. key, (cur ~= '' and cur or '(none)') .. setMarker(state, key)) then
+        if not ui.pickerOpen[key] or not ui.sets then
+            scanSets(state, 'opened ' .. key .. ' picker')
+        end
+        ui.pickerOpen[key] = true
+        ImGui.Selectable('(none)##pick_' .. key .. '_none', cur == '')
+        if ImGui.IsItemClicked() then choose(state, key, '') end
+        for _, b in ipairs(ui.sets) do
+            ImGui.Selectable(b.name .. (b.active and ' (active)' or '') .. '##pick_' .. key .. '_' .. b.name,
+                b.name:lower() == cur:lower())
+            if ImGui.IsItemClicked() then choose(state, key, b.name) end
+        end
+        if #ui.sets == 0 then text('You have no bandolier sets.') end
+        ImGui.EndCombo()
+    else
+        ui.pickerOpen[key] = false
+    end
+    tip(TIPS[key])
+end
+
+local function drawMethod(state)
+    local cur = config.method(state.cfg)
+    rowLabel('SwapMethod')
+    if ImGui.BeginCombo('##method', config.METHOD_LABELS[cur]) then
+        for _, mth in ipairs(config.METHODS) do
+            ImGui.Selectable(config.METHOD_LABELS[mth] .. '##method_' .. mth, mth == cur)
+            if ImGui.IsItemClicked() and mth ~= cur then choose(state, 'SwapMethod', mth) end
+        end
+        ImGui.EndCombo()
+    end
+    tip(TIPS.SwapMethod)
 end
 
 -- Pause button colours: green while running, blue while paused.
@@ -287,7 +351,11 @@ local function drawStatus(state)
     local header = 'Status: ' .. status:gsub('##', '# #') .. '###bogoswap_status'
     if not ImGui.CollapsingHeader(header, ImGuiTreeNodeFlags.DefaultOpen) then return end
     tip('Click to show or hide the details.')
-    if s.inGame then
+    if s.inGame and s.method == 'bandolier' then
+        text(string.format('Effect: %s', s.effectWindow and ('present (' .. s.effectWindow .. ')') or 'absent'))
+        text('Active set: ' .. (s.active and s.active.name or 'none'))
+        text(string.format('Wanted: %s', (s.wantName and s.wantName ~= '') and s.wantName or '(not set)'))
+    elseif s.inGame then
         text(string.format('Effect: %s', s.effectWindow and ('present (' .. s.effectWindow .. ')') or 'absent'))
         text(string.format('%s holds: %s', cfg.SwapEquipmentSlot ~= '' and cfg.SwapEquipmentSlot or 'Equipment Slot',
             s.slotItem and s.slotItem.name or 'nothing'))
@@ -346,14 +414,15 @@ function M.draw(state)
         drawStatus(state)
         drawOptions(state)
         ImGui.Separator()
-        for _, key in ipairs(config.KEYS) do
-            if key == 'SwapEquipmentSlot' then
-                drawSlot(state)
-            elseif key == 'TriggerEffectName' then
-                drawInput(state, key)
-            else
-                drawPicker(state, key)
-            end
+        drawInput(state, 'TriggerEffectName')
+        drawMethod(state)
+        if config.isBandolier(state.cfg) then
+            drawSetPicker(state, 'MatchBandolierSet')
+            drawSetPicker(state, 'NoMatchBandolierSet')
+        else
+            drawSlot(state)
+            drawPicker(state, 'MatchItemName')
+            drawPicker(state, 'NoMatchItemName')
         end
     end
     ImGui.End()

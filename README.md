@@ -3,13 +3,15 @@
 BogoSwap is a [MacroQuest](https://www.macroquest.org/) Lua script for EverQuest that keeps the right item in one of your equipment slots, depending on whether a buff is on you.
 For example, it can equip one weapon while *Avatar* is up and a different one when it fades.
 
+It can also switch between two bandolier sets instead, which reaches items on your equipment key ring.
+
 It watches your buffs and songs, swaps the item when the buff appears or fades, checks that each swap worked, and can be paused at any time.
 You can configure it with slash commands or a small ImGui window.
 
 ## Requirements
 
 - EverQuest with **MacroQuest**, with Lua support (MacroQuest's built-in LuaJIT).
-- The **MQ2Exchange** plugin, which ships with MacroQuest. Load it with `/plugin mq2exchange`.
+- The **MQ2Exchange** plugin, which ships with MacroQuest, for the default Direct Exchange method. Load it with `/plugin mq2exchange`. The Bandolier Sets method doesn't need it.
 
 ## Installing
 

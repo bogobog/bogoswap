@@ -24,6 +24,25 @@ local function onOff(v) return v and 'on' or 'off' end
 function M.validate(state)
     local cfg = state.cfg
     local out = {}
+    if config.isBandolier(cfg) then
+        if cfg.MatchBandolierSet ~= '' and cfg.MatchBandolierSet:lower() == cfg.NoMatchBandolierSet:lower() then
+            out[#out + 1] = 'MatchBandolierSet and NoMatchBandolierSet are the same set.'
+        end
+        if game.inGame() then
+            local sets
+            for _, key in ipairs({ 'MatchBandolierSet', 'NoMatchBandolierSet' }) do
+                local name = cfg[key]
+                if name ~= '' then
+                    sets = sets or game.bandolierSets()
+                    if not swap.findSet(sets, name) then
+                        out[#out + 1] = string.format("%s '%s' is not one of your bandolier sets"
+                            .. ' (/bogoswap sets lists them).', key, name)
+                    end
+                end
+            end
+        end
+        return out
+    end
     local slot = cfg.SwapEquipmentSlot
     if cfg.MatchItemName ~= '' and cfg.MatchItemName:lower() == cfg.NoMatchItemName:lower() then
         out[#out + 1] = 'MatchItemName and NoMatchItemName are the same item.'
@@ -76,6 +95,14 @@ function M.setValue(state, key, value, source)
         end
         value = s
     end
+    if k == 'SwapMethod' then
+        local mth = config.normalizeMethod(value)
+        if not mth then
+            return false, 'Use: /bogoswap set SwapMethod exchange|bandolier'
+                .. ' (also "Direct Exchange" or "Bandolier Sets")'
+        end
+        value = mth
+    end
     local old = state.cfg[k]
     state.cfg[k] = value
     config.save(state.cfg, state.cfgPath)
@@ -109,7 +136,10 @@ end
 local HELP = {
     'Usage: /bogoswap <command>   (alias /bswap)',
     '  set <Setting> <value>   set TriggerEffectName, SwapEquipmentSlot, MatchItemName or NoMatchItemName (no value clears it)',
+    '  set SwapMethod exchange|bandolier   swap one item with MQ2Exchange, or switch bandolier sets',
+    '  set MatchBandolierSet|NoMatchBandolierSet <set>   bandolier sets to use (SwapMethod bandolier)',
     '  set OnlyInCombat on|off only swap while in combat',
+    '  sets                    list your bandolier sets',
     '  swapnow                 evaluate once right now, even while paused, waiting to retry or out of combat',
     '  show                    print settings and current state',
     '  pause | resume | toggle stop or start taking action (the script keeps running)',
@@ -122,13 +152,22 @@ local HELP = {
 local function show(state)
     local cfg = state.cfg
     log.info('BogoSwap v%s: %s', state.version, state.paused and 'PAUSED' or 'running')
-    for _, k in ipairs(config.KEYS) do log.info('  %s = "%s"', k, cfg[k]) end
+    local method = config.method(cfg)
+    log.info('  TriggerEffectName = "%s"', cfg.TriggerEffectName)
+    log.info('  SwapMethod = %s (%s)', method, config.METHOD_LABELS[method])
+    for _, k in ipairs(config.REQUIRED[method]) do
+        if k ~= 'TriggerEffectName' then log.info('  %s = "%s"', k, cfg[k]) end
+    end
     for _, k in ipairs(config.OPTIONS) do log.info('  %s = %s', k, onOff(cfg[k])) end
     local s = state.snap
     if cfg.OnlyInCombat and s and s.inGame then
         log.info('  Combat state: %s', swap.combatText(s))
     end
-    if s and s.inGame then
+    if s and s.inGame and s.method == 'bandolier' then
+        log.info('  Effect: %s; active set: %s; wanted: %s',
+            s.effectWindow and ('present (' .. s.effectWindow .. ')') or 'absent',
+            s.active and s.active.name or 'none', s.wantName ~= '' and s.wantName or '(not set)')
+    elseif s and s.inGame then
         log.info('  Effect: %s; %s holds: %s; wanted: %s',
             s.effectWindow and ('present (' .. s.effectWindow .. ')') or 'absent',
             cfg.SwapEquipmentSlot ~= '' and cfg.SwapEquipmentSlot or '(no slot)',
@@ -143,6 +182,29 @@ local function show(state)
     local on = log.enabledChannels()
     log.info('  Debug channels on: %s', #on > 0 and table.concat(on, ', ') or 'none')
     log.info('  Config file: %s', state.cfgPath)
+end
+
+local function listSets(state)
+    if not game.inGame() then
+        log.err('Not in game.')
+        return
+    end
+    local sets = game.bandolierSets()
+    local n = log.nextAction()
+    log.debug('cmd', n, 'listed bandolier sets: %d found', #sets)
+    if #sets == 0 then
+        log.info('You have no bandolier sets.')
+        return
+    end
+    local cfg = state.cfg
+    log.info('Bandolier sets:')
+    for i, b in ipairs(sets) do
+        local tags = {}
+        if b.active then tags[#tags + 1] = 'active' end
+        if b.name:lower() == cfg.MatchBandolierSet:lower() then tags[#tags + 1] = 'MatchBandolierSet' end
+        if b.name:lower() == cfg.NoMatchBandolierSet:lower() then tags[#tags + 1] = 'NoMatchBandolierSet' end
+        log.info('  %d. %s%s', i, b.name, #tags > 0 and (' (' .. table.concat(tags, ', ') .. ')') or '')
+    end
 end
 
 local function debugCmd(state, ch, onoff)
@@ -227,6 +289,8 @@ function M.handle(state, ...)
         local n = log.nextAction()
         log.debug('ui', n, 'window %s by command', not ui.open and 'hidden'
             or ui.minimized and 'minimized' or 'shown')
+    elseif sub == 'sets' then
+        listSets(state)
     elseif sub == 'debug' then
         debugCmd(state, a[2], a[3])
     elseif sub == 'quit' or sub == 'stop' or sub == 'exit' then

@@ -53,7 +53,9 @@ function M.new()
         bank = {},    -- list of item names in the bank
         items = {},   -- item name -> { type = '1H Slashing', slots = { mainhand = true } }
         plugins = { mq2exchange = true },
-        simulate = true, -- whether /exchange and /unequip take effect
+        bandolier = {},     -- list of bandolier set names, in order
+        activeSet = nil,    -- name of the active bandolier set
+        simulate = true, -- whether /exchange, /unequip and /bandolier activate take effect
     }
     env.world = world
 
@@ -65,6 +67,7 @@ function M.new()
     end
     env.packScans = 0
     env.xtargetReads = 0
+    env.bandolierReads = 0
 
     local function lookup(name)
         if not name then return nil end
@@ -146,6 +149,15 @@ function M.new()
             Class = { ShortName = function() return world.class end },
             Buff = function(n) return function() return has(world.buffs, n) end end,
             Song = function(n) return function() return has(world.songs, n) end end,
+            -- Index only; reads are counted.
+            Bandolier = function(i)
+                env.bandolierReads = env.bandolierReads + 1
+                local name = world.bandolier[i]
+                return {
+                    Name = function() return name end,
+                    Active = function() return name ~= nil and lower(name) == lower(world.activeSet) end,
+                }
+            end,
             Inventory = function(slot)
                 if type(slot) == 'number' then return packNode(slot) end
                 return itemNode(world.slots[slot])
@@ -177,6 +189,13 @@ function M.new()
             table.remove(world.bags, i)
             world.slots[slot] = real
             if old then table.insert(world.bags, old) end
+            return
+        end
+        local set = c:match('^/bandolier activate (.+)$')
+        if set then
+            for _, n in ipairs(world.bandolier) do
+                if n:lower() == set:lower() then world.activeSet = n end
+            end
             return
         end
         local s = c:match('^/unequip (%S+)$')

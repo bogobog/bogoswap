@@ -103,6 +103,22 @@ function M.equipCandidates(slot)
     return list
 end
 
+-- EverQuest allows up to 20 bandolier sets; the cap keeps a bad read from looping forever.
+M.MAX_BANDOLIER = 20
+
+-- The character's bandolier sets, in order: a list of { name, active }. Reads
+-- Me.Bandolier(i) from 1 until a name comes back empty.
+function M.bandolierSets()
+    local list = {}
+    for i = 1, M.MAX_BANDOLIER do
+        local b = mq.TLO.Me.Bandolier(i)
+        local name = nz(b.Name())
+        if not name then break end
+        list[#list + 1] = { name = name, active = b.Active() == true }
+    end
+    return list
+end
+
 function M.inBank(name)
     if not name or name == '' then return false end
     return nz(mq.TLO.FindItemBank('=' .. name)()) ~= nil
@@ -112,6 +128,13 @@ end
 -- name is never treated as a format directive. Each returns the command text for logging.
 function M.exchange(item, slot)
     local c = string.format('/exchange "%s" %s', item, slot)
+    mq.cmd(c)
+    return c
+end
+
+-- Sent without quotes around the name (see docs/ingame-checks.md).
+function M.activateBandolier(name)
+    local c = '/bandolier activate ' .. name
     mq.cmd(c)
     return c
 end

@@ -27,9 +27,19 @@ function M.members(state)
         SwapEquipmentSlot = function(param, self) return str(state.cfg.SwapEquipmentSlot) end,
         MatchItemName = function(param, self) return str(state.cfg.MatchItemName) end,
         NoMatchItemName = function(param, self) return str(state.cfg.NoMatchItemName) end,
+        SwapMethod = function(param, self) return str(state.cfg.SwapMethod) end,
+        MatchBandolierSet = function(param, self) return str(state.cfg.MatchBandolierSet) end,
+        NoMatchBandolierSet = function(param, self) return str(state.cfg.NoMatchBandolierSet) end,
         OnlyInCombat = function(param, self) return 'bool', state.cfg.OnlyInCombat == true end,
         EffectPresent = function(param, self) return 'bool', snap().effectWindow ~= nil end,
-        WantedItem = function(param, self) return str(snap().wantName) end,
+        WantedItem = function(param, self)
+            local s = snap()
+            return str(s.method == 'exchange' and s.wantName or nil)
+        end,
+        WantedSet = function(param, self)
+            local s = snap()
+            return str(s.method == 'bandolier' and s.wantName or nil)
+        end,
         LastAction = function(param, self)
             local la = state.lastAction
             if not la then return 'string', 'NULL' end

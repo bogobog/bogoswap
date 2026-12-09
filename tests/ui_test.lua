@@ -28,7 +28,7 @@ test('fields have friendly labels on the left and fill the row', function(m, t)
     local order = {}
     for i, s in ipairs(m.ui.texts) do order[s] = i end
     t.ok(order['Trigger Effect'] < order['Equipment Slot'], 'label order')
-    t.eq(table.concat(m.ui.order, ','), '##slot,##pick_MatchItemName,##pick_NoMatchItemName')
+    t.eq(table.concat(m.ui.order, ','), '##method,##slot,##pick_MatchItemName,##pick_NoMatchItemName')
     for _, id in ipairs({ '##TriggerEffectName', '##slot', '##pick_MatchItemName', '##pick_NoMatchItemName' }) do
         t.eq(m.ui.widths[id], -1, id .. ' fills the row')
     end

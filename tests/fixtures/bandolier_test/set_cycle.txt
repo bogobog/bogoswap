@@ -1,0 +1,14 @@
+[00:16:40] [BogoSwap] #2 cmd started running (pause=no), full window (default)
+[BogoSwap] v<VERSION> started and running (pause=no). /bogoswap pause to pause.
+[BogoSwap] /bogoswap help lists commands.
+[00:16:40] [BogoSwap] #3 swap 'Spirit of Wolf' absent; bandolier set 'Melee' is active as wanted
+[00:16:41] [BogoSwap] #4 swap 'Spirit of Wolf' present (buff); active set is 'Melee', want 'Burn'
+[00:16:41] [BogoSwap] #4 swap command: /bandolier activate Burn
+[00:16:41] [BogoSwap] #4 swap verified: bandolier set 'Burn' is active
+[00:16:41] [BogoSwap] #5 swap 'Spirit of Wolf' present (buff); bandolier set 'Burn' is active as wanted
+[00:16:42] [BogoSwap] #6 swap 'Spirit of Wolf' absent; active set is 'Burn', want 'Melee'
+[00:16:42] [BogoSwap] #6 swap command: /bandolier activate Melee
+[00:16:42] [BogoSwap] #6 swap verified: bandolier set 'Melee' is active
+[00:16:42] [BogoSwap] #7 swap 'Spirit of Wolf' absent; bandolier set 'Melee' is active as wanted
+[00:16:43] [BogoSwap] #8 cmd quit requested by command
+[BogoSwap] Stopped.

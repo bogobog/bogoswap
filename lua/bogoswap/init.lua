@@ -1,11 +1,12 @@
--- BogoSwap: swap an item into an equipment slot depending on whether a buff is present.
+-- BogoSwap: swap an item into an equipment slot, or switch bandolier sets, depending on
+-- whether a buff is present.
 -- Start: /lua run bogoswap            (starts paused)
 --        /lua run bogoswap pause=no   (starts running)
 --        /lua run bogoswap minimize   (starts with only the BS button showing)
 local mq = require('mq')
 require('ImGui')
 
-local VERSION = '0.12.0'
+local VERSION = '0.13.0'
 
 local log = require('bogoswap.core.log')
 local args = require('bogoswap.core.args')
@@ -46,7 +47,7 @@ if opts.minimize then
     log.info('Started minimized. Click BS (or /bogoswap ui) to restore the window.')
 end
 for _, w in ipairs(commands.validate(state)) do log.warn('%s', w) end
-if not game.exchangeLoaded() then
+if not config.isBandolier(state.cfg) and not game.exchangeLoaded() then
     log.warn('MQ2Exchange is not loaded, and BogoSwap needs it to swap. Load it with /plugin mq2exchange')
 end
 log.info('/bogoswap help lists commands.')
